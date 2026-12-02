@@ -9,6 +9,7 @@ App Android personale (installazione tramite APK, nessuno store) per gestire pia
 - **Widget** "Prossima dose": mostra il medicinale successivo e permette di segnarlo come preso o saltato.
 - **Profilo**: nome, foto, peso (con storico) e peso target.
 - **Fitness**: 15 sport con metriche dedicate (es. corsa: distanza, tempo, tempo sul km calcolato automaticamente), grafici degli andamenti per sport e metrica, record personali.
+- **Google Health Connect** (Profilo): importa allenamenti e peso da Google Fit, Samsung Health, Strava, smartwatch ecc. In modalità *Manuale* (predefinita) c'è il pulsante "Importa ora"; in *Automatico* i dati arrivano a ogni apertura dell'app. Sola lettura, nessun dato esce dal telefono.
 - **Backup**: esportazione/importazione completa in Excel (.xlsx) per il cambio di telefono.
 
 ## Rilasciare una nuova versione
