@@ -64,6 +64,8 @@ import com.emilianoviecca.dailydose.data.Repository
 import com.emilianoviecca.dailydose.data.SportDef
 import com.emilianoviecca.dailydose.data.Sports
 import com.emilianoviecca.dailydose.data.Workout
+import com.emilianoviecca.dailydose.data.WorkoutStats
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import com.emilianoviecca.dailydose.ui.components.ChartPoint
 import com.emilianoviecca.dailydose.ui.components.EmptyState
 import com.emilianoviecca.dailydose.ui.components.GlassCard
@@ -99,7 +101,7 @@ fun sportIcon(key: String): ImageVector = when (key) {
 }
 
 @Composable
-fun FitnessScreen(onOpen: (Long) -> Unit, onNew: () -> Unit) {
+fun FitnessScreen(onOpenSport: (String) -> Unit, onNew: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { Repository.get(context) }
     val workouts by remember { repo.db.workouts().workoutsFlow() }.collectAsState(initial = emptyList())
@@ -123,15 +125,17 @@ fun FitnessScreen(onOpen: (Long) -> Unit, onNew: () -> Unit) {
                     selectedContentColor = ElectricCyan, unselectedContentColor = CoolMist)
             }
         }
-        if (tab == 0) WorkoutList(workouts, onOpen, onNew) else Trends(workouts, onNew)
+        if (tab == 0) SportOverview(workouts, onOpenSport, onNew) else Trends(workouts, onNew)
     }
 }
 
+/** Un riquadro per sport con il numero di sessioni e le medie complessive. */
 @Composable
-private fun WorkoutList(workouts: List<Workout>, onOpen: (Long) -> Unit, onNew: () -> Unit) {
-    var filter by rememberSaveable { mutableStateOf<String?>(null) }
-    val sports = workouts.map { it.sport }.distinct()
-    val shown = if (filter == null) workouts else workouts.filter { it.sport == filter }
+private fun SportOverview(workouts: List<Workout>, onOpenSport: (String) -> Unit, onNew: () -> Unit) {
+    // Sport ordinati dal più recente
+    val bySport = remember(workouts) {
+        workouts.groupBy { it.sport }.toList().sortedByDescending { (_, ws) -> ws.maxOf { it.date } }
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
@@ -141,51 +145,54 @@ private fun WorkoutList(workouts: List<Workout>, onOpen: (Long) -> Unit, onNew: 
             GradientButton("Registra allenamento", onClick = onNew,
                 leading = { Icon(Icons.Filled.Add, contentDescription = null, tint = MidnightAbyss) })
         }
-        if (sports.size > 1) item {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillChip("Tutti", filter == null, { filter = null })
-                sports.forEach { s -> PillChip(Sports.get(s).label, filter == s, { filter = s }) }
-            }
+        if (bySport.isEmpty()) item {
+            EmptyState("Nessun allenamento registrato", "Scegli lo sport e inserisci le tue prestazioni, oppure importale da Health Connect dal Profilo.")
         }
-        if (shown.isEmpty()) item {
-            EmptyState("Nessun allenamento registrato", "Scegli lo sport e inserisci le tue prestazioni: data, distanza, tempi e altro ancora.")
-        }
-        items(shown, key = { it.id }) { w -> WorkoutCard(w) { onOpen(w.id) } }
+        items(bySport, key = { it.first }) { (key, ws) -> SportCard(key, ws) { onOpenSport(key) } }
     }
 }
 
 @Composable
-private fun WorkoutCard(w: Workout, onClick: () -> Unit) {
-    val sport = Sports.get(w.sport)
-    val values = Sports.fromJson(w.valuesJson)
-    GlassCard(Modifier.fillMaxWidth(), onClick = onClick, contentPadding = PaddingValues(14.dp)) {
+private fun SportCard(key: String, ws: List<Workout>, onClick: () -> Unit) {
+    val sport = Sports.get(key)
+    val summary = remember(ws) { WorkoutStats.summarize(sport, ws) }
+    val metrics = WorkoutStats.displayMetrics(sport, summary)
+    val totKm = WorkoutStats.totalKm(sport, summary)
+    GlassCard(Modifier.fillMaxWidth(), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(SteelBlue), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(SteelBlue), contentAlignment = Alignment.Center) {
                 Icon(sportIcon(sport.key), contentDescription = null, tint = ElectricCyan)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
+                Text(sport.label, style = DD.h2.copy(fontSize = 17.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    sport.label + (w.label?.let { " · $it" } ?: ""), style = DD.body.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                    "${summary.count} ${if (summary.count == 1) "sessione" else "sessioni"}" +
+                        (totKm?.let { " · ${Sports.formatNumber(it, 1)} km in totale" } ?: "") +
+                        (summary.last?.let { " · ultima il ${it.it()}" } ?: ""),
+                    style = DD.caption, maxLines = 2,
                 )
-                Text(LocalDate.parse(w.date).it() + (w.source?.let { " · da $it" } ?: if (w.externalId != null) " · da Health Connect" else ""), style = DD.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = CoolMist)
         }
-        val shownMetrics = sport.metrics.filter { values[it.key] != null }.take(4)
-        if (shownMetrics.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                shownMetrics.forEach { m ->
-                    Column {
-                        Text(Sports.format(m, values.getValue(m.key)), style = DD.number.copy(fontSize = 15.sp))
-                        Text(m.label, style = DD.caption.copy(fontSize = 11.sp), maxLines = 1)
-                    }
-                }
+        if (metrics.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Text("Media di tutte le sessioni", style = DD.caption.copy(fontSize = 11.sp, color = ElectricCyan))
+            Spacer(Modifier.height(4.dp))
+            MetricValues(metrics, summary.averages)
+        }
+    }
+}
+
+/** Riga di valori (valore grande + etichetta), distribuiti sulla larghezza disponibile. */
+@Composable
+fun MetricValues(metrics: List<com.emilianoviecca.dailydose.data.MetricDef>, values: Map<String, Double>, valueSize: Int = 15) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        metrics.forEach { m ->
+            Column(Modifier.weight(1f)) {
+                Text(Sports.format(m, values.getValue(m.key)), style = DD.number.copy(fontSize = valueSize.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(m.label, style = DD.caption.copy(fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        }
-        w.note?.takeIf { it.isNotBlank() }?.let {
-            Spacer(Modifier.height(6.dp)); Text(it, style = DD.caption, maxLines = 2)
         }
     }
 }

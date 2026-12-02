@@ -12,6 +12,7 @@ import com.emilianoviecca.dailydose.data.TherapyPlan
 import com.emilianoviecca.dailydose.data.WeightEntry
 import com.emilianoviecca.dailydose.data.Workout
 import com.emilianoviecca.dailydose.data.Xlsx
+import com.emilianoviecca.dailydose.data.WorkoutStats
 import com.emilianoviecca.dailydose.update.Updater
 import com.emilianoviecca.dailydose.health.HealthSync
 import androidx.health.connect.client.records.ExerciseSessionRecord
@@ -266,5 +267,33 @@ class LogicTest {
             assertTrue("${s.key} senza calorie", "kcal" in keys)
             assertTrue("${s.key} senza durata", "time_s" in keys || "duration_min" in keys)
         }
+    }
+
+    // ---------------------------------------------------------------- riepiloghi per sport
+
+    @Test fun summary_running_weighted_pace() {
+        val corsa = Sports.get("CORSA")
+        fun w(id: Long, date: String, m: Double, sec: Double) = Workout(id = id, date = date, sport = "CORSA",
+            valuesJson = Sports.toJson(Sports.complete(corsa, mapOf("distance_m" to m, "time_s" to sec))))
+        // 10 km in 50:00 (5:00/km) + 5 km in 30:00 (6:00/km) -> 15 km in 80:00 = 5:20/km (non 5:30)
+        val s = WorkoutStats.summarize(corsa, listOf(w(1, "2026-11-02", 10000.0, 3000.0), w(2, "2026-11-20", 5000.0, 1800.0)))
+        assertEquals(2, s.count)
+        assertEquals(LocalDate.of(2026, 11, 20), s.last)
+        assertEquals(320.0, s.averages.getValue("pace_km"), 0.001)
+        assertEquals(7500.0, s.averages.getValue("distance_m"), 0.001)
+        assertEquals(15.0, WorkoutStats.totalKm(corsa, s)!!, 0.001)
+        assertEquals(listOf("pace_km", "distance_m", "time_s"), WorkoutStats.displayMetrics(corsa, s).map { it.key })
+    }
+
+    @Test fun summary_skips_missing_values() {
+        val yoga = Sports.get("YOGA")
+        val ws = listOf(
+            Workout(id = 1, date = "2026-12-01", sport = "YOGA", valuesJson = Sports.toJson(mapOf("duration_min" to 60.0))),
+            Workout(id = 2, date = "2026-12-02", sport = "YOGA", valuesJson = Sports.toJson(mapOf("duration_min" to 30.0, "kcal" to 150.0))),
+        )
+        val s = WorkoutStats.summarize(yoga, ws)
+        assertEquals(45.0, s.averages.getValue("duration_min"), 0.001)
+        assertEquals(150.0, s.averages.getValue("kcal"), 0.001)   // media solo sulle sessioni che hanno il valore
+        assertNull(WorkoutStats.totalKm(yoga, s))
     }
 }

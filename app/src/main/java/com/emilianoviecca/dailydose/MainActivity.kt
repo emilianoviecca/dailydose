@@ -47,6 +47,7 @@ import com.emilianoviecca.dailydose.ui.screens.PlanEditScreen
 import com.emilianoviecca.dailydose.ui.screens.PlansScreen
 import com.emilianoviecca.dailydose.ui.screens.ProfileScreen
 import com.emilianoviecca.dailydose.ui.screens.SplashScreen
+import com.emilianoviecca.dailydose.ui.screens.SportDetailScreen
 import com.emilianoviecca.dailydose.ui.screens.WorkoutEditScreen
 import com.emilianoviecca.dailydose.ui.theme.CoolMist
 import com.emilianoviecca.dailydose.ui.theme.DailyDoseTheme
@@ -113,16 +114,31 @@ class MainActivity : ComponentActivity() {
                                 PlansScreen(onOpen = { nav.navigate("plan/$it") }, onNew = { nav.navigate("plan/0") })
                             }
                             composable("fitness") {
-                                FitnessScreen(onOpen = { nav.navigate("workout/$it") }, onNew = { nav.navigate("workout/0") })
+                                FitnessScreen(onOpenSport = { nav.navigate("sport/$it") }, onNew = { nav.navigate("workout/0") })
                             }
                             composable("profile") { ProfileScreen() }
                             composable("plan/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
                                 val id = e.arguments?.getLong("id")?.takeIf { it > 0 }
                                 PlanEditScreen(planId = id, onBack = { nav.popBackStack() })
                             }
-                            composable("workout/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { e ->
+                            composable("sport/{key}") { e ->
+                                val key = e.arguments?.getString("key") ?: "ALTRO"
+                                SportDetailScreen(
+                                    sportKey = key,
+                                    onBack = { nav.popBackStack() },
+                                    onOpenWorkout = { nav.navigate("workout/$it") },
+                                    onNew = { nav.navigate("workout/0?sport=$key") },
+                                )
+                            }
+                            composable(
+                                "workout/{id}?sport={sport}",
+                                arguments = listOf(
+                                    navArgument("id") { type = NavType.LongType },
+                                    navArgument("sport") { type = NavType.StringType; nullable = true; defaultValue = null },
+                                ),
+                            ) { e ->
                                 val id = e.arguments?.getLong("id")?.takeIf { it > 0 }
-                                WorkoutEditScreen(workoutId = id, onBack = { nav.popBackStack() })
+                                WorkoutEditScreen(workoutId = id, initialSport = e.arguments?.getString("sport"), onBack = { nav.popBackStack() })
                             }
                         }
                     }

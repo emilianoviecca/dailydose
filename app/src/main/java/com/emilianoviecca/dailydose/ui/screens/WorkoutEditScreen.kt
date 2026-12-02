@@ -74,7 +74,7 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WorkoutEditScreen(workoutId: Long?, onBack: () -> Unit) {
+fun WorkoutEditScreen(workoutId: Long?, onBack: () -> Unit, initialSport: String? = null) {
     val context = LocalContext.current
     val repo = remember { Repository.get(context) }
     val scope = rememberCoroutineScope()
@@ -107,7 +107,7 @@ fun WorkoutEditScreen(workoutId: Long?, onBack: () -> Unit) {
             loaded = true
         } else {
             // Propone l'ultimo sport usato
-            sportKey = repo.db.workouts().allWorkouts().maxByOrNull { it.createdAt }?.sport
+            sportKey = initialSport ?: repo.db.workouts().allWorkouts().maxByOrNull { it.createdAt }?.sport
         }
     }
 
