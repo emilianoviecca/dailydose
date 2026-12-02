@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DailyDose</string>
+    <string name="widget_description">Prossima dose da prendere: segnala se l\'hai presa o saltata</string>
+</resources>
