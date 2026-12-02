@@ -182,8 +182,8 @@ fun DDTextField(
         shape = RoundedCornerShape(14.dp),
         colors = ddFieldColors(),
         keyboardOptions = keyboardOptions,
-        placeholder = placeholder?.let { { Text(it, color = CoolMist) } },
-        supportingText = supporting?.let { { Text(it) } },
+        placeholder = if (placeholder != null) ({ Text(placeholder, color = CoolMist) }) else null,
+        supportingText = if (supporting != null) ({ Text(supporting) }) else null,
         trailingIcon = trailing,
         textStyle = DD.body.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"),
     )

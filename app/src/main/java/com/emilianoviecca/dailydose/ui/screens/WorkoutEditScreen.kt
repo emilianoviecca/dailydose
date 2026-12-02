@@ -150,12 +150,12 @@ fun WorkoutEditScreen(workoutId: Long?, onBack: () -> Unit) {
                         value = sport?.label ?: "", onValueChange = {}, readOnly = true, singleLine = true,
                         label = { Text("Sport praticato *") },
                         isError = showErrors && sport == null,
-                        leadingIcon = sport?.let { s -> { Icon(sportIcon(s.key), contentDescription = null, tint = ElectricCyan) } },
+                        leadingIcon = if (sport != null) ({ Icon(sportIcon(sport.key), contentDescription = null, tint = ElectricCyan) }) else null,
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                         shape = RoundedCornerShape(14.dp), colors = ddFieldColors(), textStyle = DD.body,
                         modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
                     )
-                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, containerColor = SteelBlue) {
+                    ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         Sports.all.forEach { s ->
                             DropdownMenuItem(
                                 text = { Text(s.label) },

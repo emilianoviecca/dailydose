@@ -302,7 +302,7 @@ private fun MedicineCard(
                     shape = RoundedCornerShape(14.dp), colors = ddFieldColors(), textStyle = DD.body,
                     modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
                 )
-                ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, containerColor = SteelBlue) {
+                ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     MEDICINE_TYPES.forEach { t ->
                         DropdownMenuItem(text = { Text(t) }, onClick = { onChange(m.copy(type = t)); expanded = false })
                     }

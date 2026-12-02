@@ -116,23 +116,23 @@ interface WorkoutDao {
 }
 
 @Dao
-interface MaintenanceDao {
-    @Query("DELETE FROM dose_logs") suspend fun clearLogs()
-    @Query("DELETE FROM medicines") suspend fun clearMedicines()
-    @Query("DELETE FROM plans") suspend fun clearPlans()
-    @Query("DELETE FROM weights") suspend fun clearWeights()
-    @Query("DELETE FROM workouts") suspend fun clearWorkouts()
-    @Query("DELETE FROM profile") suspend fun clearProfile()
+abstract class MaintenanceDao {
+    @Query("DELETE FROM dose_logs") abstract suspend fun clearLogs()
+    @Query("DELETE FROM medicines") abstract suspend fun clearMedicines()
+    @Query("DELETE FROM plans") abstract suspend fun clearPlans()
+    @Query("DELETE FROM weights") abstract suspend fun clearWeights()
+    @Query("DELETE FROM workouts") abstract suspend fun clearWorkouts()
+    @Query("DELETE FROM profile") abstract suspend fun clearProfile()
 
-    @Insert suspend fun insertPlans(p: List<TherapyPlan>)
-    @Insert suspend fun insertMedicines(m: List<Medicine>)
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertLogs(l: List<DoseLog>)
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertWeights(w: List<WeightEntry>)
-    @Insert suspend fun insertWorkouts(w: List<Workout>)
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertProfile(p: Profile)
+    @Insert abstract suspend fun insertPlans(p: List<TherapyPlan>)
+    @Insert abstract suspend fun insertMedicines(m: List<Medicine>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertLogs(l: List<DoseLog>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertWeights(w: List<WeightEntry>)
+    @Insert abstract suspend fun insertWorkouts(w: List<Workout>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertProfile(p: Profile)
 
     @Transaction
-    suspend fun replaceAll(
+    open suspend fun replaceAll(
         profile: Profile?, weights: List<WeightEntry>, plans: List<TherapyPlan>,
         medicines: List<Medicine>, logs: List<DoseLog>, workouts: List<Workout>,
     ) {
