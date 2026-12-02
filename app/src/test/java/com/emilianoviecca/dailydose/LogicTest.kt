@@ -1,0 +1,173 @@
+package com.emilianoviecca.dailydose
+
+import com.emilianoviecca.dailydose.data.Backup
+import com.emilianoviecca.dailydose.data.DoseLog
+import com.emilianoviecca.dailydose.data.DoseStatus
+import com.emilianoviecca.dailydose.data.Medicine
+import com.emilianoviecca.dailydose.data.Moment
+import com.emilianoviecca.dailydose.data.Profile
+import com.emilianoviecca.dailydose.data.Repository
+import com.emilianoviecca.dailydose.data.Sports
+import com.emilianoviecca.dailydose.data.TherapyPlan
+import com.emilianoviecca.dailydose.data.WeightEntry
+import com.emilianoviecca.dailydose.data.Workout
+import com.emilianoviecca.dailydose.data.Xlsx
+import com.emilianoviecca.dailydose.update.Updater
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalTime
+
+class LogicTest {
+
+    // ---------------------------------------------------------------- sport
+
+    @Test fun running_pace_from_distance_and_time() {
+        val corsa = Sports.get("CORSA")
+        val v = Sports.complete(corsa, mapOf("distance_m" to 10000.0, "time_s" to 3000.0))
+        assertEquals(300.0, v.getValue("pace_km"), 0.001) // 5:00 /km
+        assertEquals("5:00 /km", Sports.format(corsa.metric("pace_km")!!, v.getValue("pace_km")))
+    }
+
+    @Test fun running_time_from_pace_and_distance() {
+        val v = Sports.complete(Sports.get("CORSA"), mapOf("distance_m" to 5000.0, "pace_km" to 330.0))
+        assertEquals(1650.0, v.getValue("time_s"), 0.001)
+        assertEquals("27:30", Sports.formatDuration(v.getValue("time_s")))
+    }
+
+    @Test fun running_distance_from_time_and_pace() {
+        val v = Sports.complete(Sports.get("CORSA"), mapOf("time_s" to 3600.0, "pace_km" to 360.0))
+        assertEquals(10000.0, v.getValue("distance_m"), 0.001)
+    }
+
+    @Test fun cycling_speed() {
+        val v = Sports.complete(Sports.get("CICLISMO"), mapOf("distance_km" to 60.0, "time_s" to 7200.0))
+        assertEquals(30.0, v.getValue("speed_kmh"), 0.001)
+    }
+
+    @Test fun swim_pace_per_100() {
+        val v = Sports.complete(Sports.get("NUOTO"), mapOf("distance_m" to 1500.0, "time_s" to 1800.0))
+        assertEquals(120.0, v.getValue("pace_100m"), 0.001)
+    }
+
+    @Test fun gym_one_rep_max_and_volume() {
+        val v = Sports.complete(Sports.get("PALESTRA"), mapOf("weight_kg" to 100.0, "reps" to 6.0, "sets" to 4.0))
+        assertEquals(120.0, v.getValue("one_rm"), 0.001)
+        assertEquals(2400.0, v.getValue("volume_kg"), 0.001)
+    }
+
+    @Test fun duration_parsing() {
+        assertEquals(3930.0, Sports.parseDuration("1:05:30")!!, 0.001)
+        assertEquals(1510.0, Sports.parseDuration("25:10")!!, 0.001)
+        assertEquals(1500.0, Sports.parseDuration("25")!!, 0.001)
+        assertNull(Sports.parseDuration("abc"))
+        assertNull(Sports.parseDuration(""))
+        assertEquals(12.5, Sports.parseNumber("12,5")!!, 0.001)
+    }
+
+    @Test fun all_sports_have_unique_keys_and_metrics() {
+        assertEquals(Sports.all.size, Sports.all.map { it.key }.toSet().size)
+        Sports.all.forEach { s ->
+            assertTrue(s.metrics.isNotEmpty())
+            assertEquals(s.metrics.size, s.metrics.map { it.key }.toSet().size)
+            s.triad?.let { t ->
+                assertTrue(s.metric(t.distanceKey) != null && s.metric(t.timeKey) != null && s.metric(t.rateKey) != null)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- pianificazione
+
+    private val plan = TherapyPlan(id = 1, startDate = "2026-12-01", endDate = "2026-12-31", doctor = "Dr. Rossi")
+    private val med = Medicine(
+        id = 10, planId = 1, name = "Magnesio", dosage = "1 bustina", type = "Bustina",
+        daysMask = 0b0011111, // lun-ven
+        morning = true, evening = true, morningTime = "07:30", eveningTime = "21:00",
+    )
+
+    @Test fun slots_on_weekday_and_weekend() {
+        val wed = LocalDate.of(2026, 12, 2) // mercoledì
+        val slots = Repository.buildSlots(wed, listOf(plan), listOf(med), emptyList())
+        assertEquals(2, slots.size)
+        assertEquals(LocalTime.of(7, 30), slots[0].time)
+        assertEquals(Moment.SERA, slots[1].moment)
+        val sat = LocalDate.of(2026, 12, 5)
+        assertTrue(Repository.buildSlots(sat, listOf(plan), listOf(med), emptyList()).isEmpty())
+    }
+
+    @Test fun slots_respect_plan_dates_and_logs() {
+        val before = LocalDate.of(2026, 11, 30)
+        assertTrue(Repository.buildSlots(before, listOf(plan), listOf(med), emptyList()).isEmpty())
+        val after = LocalDate.of(2027, 1, 4)
+        assertTrue(Repository.buildSlots(after, listOf(plan), listOf(med), emptyList()).isEmpty())
+        val d = LocalDate.of(2026, 12, 2)
+        val logs = listOf(DoseLog(medicineId = 10, date = d.toString(), moment = "MATTINO", status = DoseStatus.TAKEN.name))
+        val slots = Repository.buildSlots(d, listOf(plan), listOf(med), logs)
+        assertEquals(DoseStatus.TAKEN, slots[0].status)
+        assertNull(slots[1].status)
+    }
+
+    // ---------------------------------------------------------------- aggiornamenti
+
+    @Test fun version_comparison() {
+        assertTrue(Updater.isNewer("1.0.1", "1.0.0"))
+        assertTrue(Updater.isNewer("1.10.0", "1.9.9"))
+        assertTrue(Updater.isNewer("2.0", "1.9.9"))
+        assertFalse(Updater.isNewer("1.0.0", "1.0.0"))
+        assertFalse(Updater.isNewer("0.9.0", "1.0.0"))
+    }
+
+    // ---------------------------------------------------------------- backup Excel
+
+    @Test fun backup_roundtrip() {
+        val snap = Backup.Snapshot(
+            profile = Profile(name = "Alex & Co. <test>", targetWeight = 72.5, photoPath = null),
+            weights = listOf(WeightEntry(1, "2026-11-30", 74.8), WeightEntry(2, "2026-12-02", 74.5)),
+            plans = listOf(plan, TherapyPlan(id = 2, startDate = "2026-10-01", endDate = null, doctor = "Dott.ssa Bianchi")),
+            medicines = listOf(
+                med,
+                Medicine(id = 11, planId = 2, name = "Creatina", dosage = "1 scoop (5g)", type = "Polvere (scoop)",
+                    afternoon = true, afternoonTime = "18:15", fullStomach = false, alarmEnabled = false, sortOrder = 0),
+            ),
+            logs = listOf(
+                DoseLog(medicineId = 10, date = "2026-12-01", moment = "MATTINO", status = "TAKEN", timestamp = 1764565200000),
+                DoseLog(medicineId = 11, date = "2026-12-01", moment = "POMERIGGIO", status = "SKIPPED", timestamp = 1764565300000),
+            ),
+            workouts = listOf(
+                Workout(id = 5, date = "2026-12-01", sport = "CORSA", valuesJson = Sports.toJson(mapOf("distance_m" to 10000.0, "time_s" to 3000.0, "pace_km" to 300.0)), note = "Lungo, \"facile\""),
+                Workout(id = 6, date = "2026-12-02", sport = "PALESTRA", valuesJson = Sports.toJson(mapOf("weight_kg" to 80.5, "reps" to 8.0, "sets" to 3.0)), label = "Panca piana"),
+            ),
+        )
+        val out = ByteArrayOutputStream()
+        Xlsx.write(out, Backup.buildSheets(snap))
+        val bytes = out.toByteArray()
+
+        // copia per l'ispezione manuale in CI
+        File("build/test-sample").mkdirs()
+        File("build/test-sample/DailyDose_test.xlsx").writeBytes(bytes)
+
+        val book = Xlsx.read(ByteArrayInputStream(bytes))
+        val back = Backup.parseBook(book, Profile(photoPath = "/data/foto.jpg"))
+
+        assertEquals("Alex & Co. <test>", back.profile?.name)
+        assertEquals(72.5, back.profile?.targetWeight!!, 0.0001)
+        assertEquals("/data/foto.jpg", back.profile?.photoPath)
+        assertEquals(snap.weights.map { it.date to it.kg }, back.weights.map { it.date to it.kg })
+        assertEquals(snap.plans.sortedBy { it.id }.map { it.copy(createdAt = 0) }, back.plans.sortedBy { it.id }.map { it.copy(createdAt = 0) })
+        assertEquals(snap.medicines.sortedBy { it.id }, back.medicines.sortedBy { it.id })
+        assertEquals(snap.logs.map { it.copy(id = 0) }.toSet(), back.logs.map { it.copy(id = 0) }.toSet())
+        assertEquals(2, back.workouts.size)
+        val run = back.workouts.first { it.sport == "CORSA" }
+        assertEquals(300.0, Sports.fromJson(run.valuesJson).getValue("pace_km"), 0.0001)
+        assertEquals("Lungo, \"facile\"", run.note)
+        val gym = back.workouts.first { it.sport == "PALESTRA" }
+        assertEquals("Panca piana", gym.label)
+        assertEquals(80.5, Sports.fromJson(gym.valuesJson).getValue("weight_kg"), 0.0001)
+    }
+}

@@ -1,13 +1,13 @@
 package com.emilianoviecca.dailydose.data
 
-import android.util.Xml
-import org.xmlpull.v1.XmlPullParser
+import org.w3c.dom.Element
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import javax.xml.parsers.DocumentBuilderFactory
 
 /** Un foglio: nome + righe (la prima riga è l'intestazione). Celle: String, Number o null. */
 data class Sheet(val name: String, val rows: List<List<Any?>>)
@@ -128,49 +128,50 @@ object Xlsx {
         return result
     }
 
-    private fun parser(bytes: ByteArray): XmlPullParser = Xml.newPullParser().apply {
-        setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-        setInput(ByteArrayInputStream(bytes), "UTF-8")
+    private fun dom(bytes: ByteArray): Element {
+        val f = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+        return f.newDocumentBuilder().parse(ByteArrayInputStream(bytes)).documentElement
     }
 
-    private fun localName(n: String) = n.substringAfter(':')
+    /** Tutti i discendenti con il nome locale indicato (ignora i namespace). */
+    private fun Element.all(local: String): List<Element> {
+        val nl = getElementsByTagNameNS("*", local)
+        return (0 until nl.length).map { nl.item(it) as Element }
+    }
 
-    private fun parseShared(bytes: ByteArray): List<String> {
-        val p = parser(bytes); val out = mutableListOf<String>()
-        var sb: StringBuilder? = null; var inT = false
-        while (p.next() != XmlPullParser.END_DOCUMENT) {
-            when (p.eventType) {
-                XmlPullParser.START_TAG -> when (localName(p.name)) { "si" -> sb = StringBuilder(); "t" -> inT = true }
-                XmlPullParser.TEXT -> if (inT) sb?.append(p.text)
-                XmlPullParser.END_TAG -> when (localName(p.name)) { "si" -> { out += sb.toString(); sb = null }; "t" -> inT = false }
-            }
+    private fun Element.children(local: String): List<Element> {
+        val out = mutableListOf<Element>()
+        var n = firstChild
+        while (n != null) {
+            if (n is Element && (n.localName ?: n.nodeName.substringAfter(':')) == local) out += n
+            n = n.nextSibling
         }
         return out
     }
 
-    private fun parseRels(bytes: ByteArray): Map<String, String> {
-        val p = parser(bytes); val out = mutableMapOf<String, String>()
-        while (p.next() != XmlPullParser.END_DOCUMENT) {
-            if (p.eventType == XmlPullParser.START_TAG && localName(p.name) == "Relationship") {
-                val id = p.getAttributeValue(null, "Id"); val t = p.getAttributeValue(null, "Target")
-                if (id != null && t != null) out[id] = t
-            }
+    private fun Element.attrLocal(local: String): String? {
+        val a = attributes
+        for (i in 0 until a.length) {
+            val n = a.item(i)
+            if ((n.localName ?: n.nodeName.substringAfter(':')) == local) return n.nodeValue
         }
-        return out
+        return null
     }
 
-    private fun parseWorkbook(bytes: ByteArray): List<Pair<String, String>> {
-        val p = parser(bytes); val out = mutableListOf<Pair<String, String>>()
-        while (p.next() != XmlPullParser.END_DOCUMENT) {
-            if (p.eventType == XmlPullParser.START_TAG && localName(p.name) == "sheet") {
-                val name = p.getAttributeValue(null, "name")
-                var rid: String? = null
-                for (i in 0 until p.attributeCount) if (localName(p.getAttributeName(i)) == "id") rid = p.getAttributeValue(i)
-                if (name != null && rid != null) out += name to rid
-            }
+    private fun parseShared(bytes: ByteArray): List<String> =
+        dom(bytes).children("si").map { si -> si.all("t").joinToString("") { it.textContent } }
+
+    private fun parseRels(bytes: ByteArray): Map<String, String> =
+        dom(bytes).all("Relationship").mapNotNull { r ->
+            val id = r.getAttribute("Id"); val t = r.getAttribute("Target")
+            if (id.isNullOrEmpty() || t.isNullOrEmpty()) null else id to t
+        }.toMap()
+
+    private fun parseWorkbook(bytes: ByteArray): List<Pair<String, String>> =
+        dom(bytes).all("sheet").mapNotNull { sh ->
+            val name = sh.getAttribute("name"); val rid = sh.attrLocal("id")
+            if (name.isNullOrEmpty() || rid == null) null else name to rid
         }
-        return out
-    }
 
     private fun colIndex(ref: String): Int {
         var n = 0
@@ -178,40 +179,23 @@ object Xlsx {
         return n - 1
     }
 
-    private fun parseSheet(bytes: ByteArray, shared: List<String>): List<List<String>> {
-        val p = parser(bytes)
-        val rows = mutableListOf<List<String>>()
-        var row: MutableMap<Int, String>? = null
-        var col = 0; var type: String? = null
-        var value: StringBuilder? = null; var inValue = false
-        while (p.next() != XmlPullParser.END_DOCUMENT) {
-            when (p.eventType) {
-                XmlPullParser.START_TAG -> when (localName(p.name)) {
-                    "row" -> row = mutableMapOf()
-                    "c" -> {
-                        val r = p.getAttributeValue(null, "r")
-                        col = if (r != null) colIndex(r) else (row?.keys?.maxOrNull()?.plus(1) ?: 0)
-                        type = p.getAttributeValue(null, "t"); value = StringBuilder()
-                    }
-                    "v", "t" -> inValue = true
+    private fun parseSheet(bytes: ByteArray, shared: List<String>): List<List<String>> =
+        dom(bytes).all("row").map { row ->
+            val cells = mutableMapOf<Int, String>()
+            var next = 0
+            row.children("c").forEach { c ->
+                val r = c.getAttribute("r")
+                val col = if (r.isNullOrEmpty()) next else colIndex(r)
+                next = col + 1
+                val type = c.getAttribute("t")
+                val text = when (type) {
+                    "s" -> c.children("v").firstOrNull()?.textContent?.trim()?.toIntOrNull()?.let { shared.getOrNull(it) } ?: ""
+                    "inlineStr" -> c.all("t").joinToString("") { it.textContent }
+                    else -> c.children("v").firstOrNull()?.textContent ?: ""
                 }
-                XmlPullParser.TEXT -> if (inValue) value?.append(p.text)
-                XmlPullParser.END_TAG -> when (localName(p.name)) {
-                    "v", "t" -> inValue = false
-                    "c" -> {
-                        val raw = value?.toString() ?: ""
-                        val text = if (type == "s") raw.toIntOrNull()?.let { shared.getOrNull(it) } ?: "" else raw
-                        row?.put(col, text); value = null
-                    }
-                    "row" -> {
-                        val r = row ?: mutableMapOf()
-                        val size = (r.keys.maxOrNull() ?: -1) + 1
-                        rows += List(size) { r[it] ?: "" }
-                        row = null
-                    }
-                }
+                cells[col] = text
             }
+            val size = (cells.keys.maxOrNull() ?: -1) + 1
+            List(size) { cells[it] ?: "" }
         }
-        return rows
-    }
 }

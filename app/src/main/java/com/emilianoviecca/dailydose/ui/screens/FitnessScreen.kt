@@ -22,9 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.DirectionsBike
-import androidx.compose.material.icons.filled.DirectionsRun
-import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.DirectionsBike
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Hiking
@@ -81,9 +81,9 @@ import com.emilianoviecca.dailydose.ui.theme.VoltLime
 import java.time.LocalDate
 
 fun sportIcon(key: String): ImageVector = when (key) {
-    "CORSA" -> Icons.Filled.DirectionsRun
-    "CICLISMO" -> Icons.Filled.DirectionsBike
-    "CAMMINATA" -> Icons.Filled.DirectionsWalk
+    "CORSA" -> Icons.AutoMirrored.Filled.DirectionsRun
+    "CICLISMO" -> Icons.AutoMirrored.Filled.DirectionsBike
+    "CAMMINATA" -> Icons.AutoMirrored.Filled.DirectionsWalk
     "TREKKING" -> Icons.Filled.Hiking
     "NUOTO" -> Icons.Filled.Pool
     "VOGATORE" -> Icons.Filled.Rowing

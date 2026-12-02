@@ -22,14 +22,28 @@ object Backup {
 
     fun defaultFileName(): String = "DailyDose_backup_${LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)}.xlsx"
 
+    data class Snapshot(
+        val profile: Profile?, val weights: List<WeightEntry>, val plans: List<TherapyPlan>,
+        val medicines: List<Medicine>, val logs: List<DoseLog>, val workouts: List<Workout>,
+    )
+
     suspend fun export(context: Context, uri: Uri) {
         val db = Repository.get(context).db
-        val profile = db.profile().profile()
-        val weights = db.profile().allWeights()
-        val plans = db.plans().allPlans().sortedBy { it.id }
-        val meds = db.plans().allMedicines().sortedWith(compareBy({ it.planId }, { it.sortOrder }))
-        val logs = db.doses().allLogs().sortedWith(compareBy({ it.date }, { it.medicineId }))
-        val workouts = db.workouts().allWorkouts().sortedWith(compareBy({ it.date }, { it.id }))
+        val snap = Snapshot(
+            db.profile().profile(), db.profile().allWeights(), db.plans().allPlans(),
+            db.plans().allMedicines(), db.doses().allLogs(), db.workouts().allWorkouts(),
+        )
+        context.contentResolver.openOutputStream(uri, "wt")?.use { Xlsx.write(it, buildSheets(snap)) }
+            ?: error("Impossibile scrivere il file")
+    }
+
+    fun buildSheets(snap: Snapshot): List<Sheet> {
+        val profile = snap.profile
+        val weights = snap.weights.sortedBy { it.date }
+        val plans = snap.plans.sortedBy { it.id }
+        val meds = snap.medicines.sortedWith(compareBy({ it.planId }, { it.sortOrder }))
+        val logs = snap.logs.sortedWith(compareBy({ it.date }, { it.medicineId }))
+        val workouts = snap.workouts.sortedWith(compareBy({ it.date }, { it.id }))
         val medNames = meds.associate { it.id to it.name }
 
         val sheets = mutableListOf<Sheet>()
@@ -74,14 +88,21 @@ object Backup {
                 metricKeys.keys.map { k -> v[k] }
         })
 
-        context.contentResolver.openOutputStream(uri, "wt")?.use { Xlsx.write(it, sheets) }
-            ?: error("Impossibile scrivere il file")
+        return sheets
     }
 
     data class ImportSummary(val plans: Int, val medicines: Int, val logs: Int, val weights: Int, val workouts: Int)
 
     suspend fun import(context: Context, uri: Uri): ImportSummary {
         val book = context.contentResolver.openInputStream(uri)?.use { Xlsx.read(it) } ?: error("Impossibile leggere il file")
+        val existing = Repository.get(context).db.profile().profile()
+        val snap = parseBook(book, existing)
+        Repository.get(context).db.maintenance().replaceAll(snap.profile, snap.weights, snap.plans, snap.medicines, snap.logs, snap.workouts)
+        return ImportSummary(snap.plans.size, snap.medicines.size, snap.logs.size, snap.weights.size, snap.workouts.size)
+    }
+
+    /** Converte le righe lette dal file in entità; la foto profilo esistente viene mantenuta. */
+    fun parseBook(book: Map<String, List<List<String>>>, existingProfile: Profile?): Snapshot {
         if (S_PLANS !in book && S_WORKOUTS !in book && S_PROFILE !in book) error("Il file non sembra un backup di DailyDose")
 
         fun rows(name: String) = book[name]?.drop(1)?.filter { r -> r.any { it.isNotBlank() } } ?: emptyList()
@@ -90,7 +111,6 @@ object Backup {
         fun List<String>.l(i: Int) = d(i)?.toLong()
         fun List<String>.b(i: Int) = s(i).lowercase().let { it == "sì" || it == "si" || it == "true" || it == "1" || it == "x" }
 
-        val existingProfile = Repository.get(context).db.profile().profile()
         var profile = existingProfile?.copy(name = "", targetWeight = null) ?: Profile()
         rows(S_PROFILE).forEach { r ->
             when (r.s(0)) {
@@ -153,8 +173,7 @@ object Backup {
             list.map { w -> if (w.id == 0L || !seen.add(w.id)) w.copy(id = 0) else w }
         }
 
-        Repository.get(context).db.maintenance().replaceAll(profile, weights, plans, meds, logs, workouts)
-        return ImportSummary(plans.size, meds.size, logs.size, weights.size, workouts.size)
+        return Snapshot(profile, weights, plans, meds, logs, workouts)
     }
 
     private fun daysToString(mask: Int) = buildString {

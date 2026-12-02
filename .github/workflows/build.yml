@@ -21,16 +21,22 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build release APK
+      - name: Unit tests + build release APK
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          ./gradlew testReleaseUnitTest assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Sample backup (base64, for inspection)
+        if: always()
+        run: |
+          f=app/build/test-sample/DailyDose_test.xlsx
+          if [ -f "$f" ]; then echo "SAMPLE_XLSX_BEGIN"; base64 -w0 "$f"; echo; echo "SAMPLE_XLSX_END"; fi
 
       - name: Report build errors
         if: failure()
         run: |
-          MSG=$(grep -E "^e: |error:|What went wrong|Could not|Unresolved|> " build.log | grep -v "^> Task" | head -45 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+          MSG=$(grep -E "^e: |error:|What went wrong|Could not|Unresolved|FAILED|Exception|expected:|> " build.log | grep -v "^> Task" | head -45 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
           echo "::error title=Build failed::$MSG"
 
       - name: Read version
