@@ -1,0 +1,60 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ '**' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Report build errors
+        if: failure()
+        run: |
+          MSG=$(grep -E "^e: |error:|What went wrong|Could not|Unresolved|> " build.log | grep -v "^> Task" | head -45 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+          echo "::error title=Build failed::$MSG"
+
+      - name: Read version
+        id: ver
+        run: |
+          V=$(grep -E '^val appVersionName' app/build.gradle.kts | sed -E 's/.*"(.*)".*/\1/')
+          echo "version=$V" >> $GITHUB_OUTPUT
+          cp app/build/outputs/apk/release/app-release.apk DailyDose-v$V.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DailyDose-v${{ steps.ver.outputs.version }}
+          path: DailyDose-v${{ steps.ver.outputs.version }}.apk
+
+      - name: Publish GitHub release (only on main, only if the version is new)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=${{ steps.ver.outputs.version }}
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "Release v$V already exists: skipping (bump appVersionName to publish a new one)"
+          else
+            NOTES="DailyDose v$V"
+            if [ -f "release-notes/v$V.md" ]; then NOTES=$(cat "release-notes/v$V.md"); fi
+            gh release create "v$V" "DailyDose-v$V.apk" --title "DailyDose v$V" --notes "$NOTES"
+          fi
