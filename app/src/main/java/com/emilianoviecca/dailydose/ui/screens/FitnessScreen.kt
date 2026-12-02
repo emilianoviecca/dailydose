@@ -169,7 +169,7 @@ private fun WorkoutCard(w: Workout, onClick: () -> Unit) {
                     sport.label + (w.label?.let { " · $it" } ?: ""), style = DD.body.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
-                Text(LocalDate.parse(w.date).it(), style = DD.caption)
+                Text(LocalDate.parse(w.date).it() + (w.source?.let { " · da $it" } ?: if (w.externalId != null) " · da Health Connect" else ""), style = DD.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         val shownMetrics = sport.metrics.filter { values[it.key] != null }.take(4)

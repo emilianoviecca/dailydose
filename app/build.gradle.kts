@@ -6,7 +6,7 @@ plugins {
 }
 
 // Versione dell'app: aggiornare qui ad ogni rilascio (il workflow crea la release vX.Y.Z)
-val appVersionName = "1.0.1"
+val appVersionName = "1.1.0"
 val appVersionCode = appVersionName.split(".").let { (a, b, c) -> a.toInt() * 10000 + b.toInt() * 100 + c.toInt() }
 
 android {
@@ -85,6 +85,8 @@ dependencies {
 
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")
+
+    implementation("androidx.health.connect:connect-client:1.1.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 

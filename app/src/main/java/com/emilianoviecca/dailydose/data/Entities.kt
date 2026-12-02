@@ -112,7 +112,7 @@ data class WeightEntry(
 )
 
 /** Allenamento: i valori delle metriche sono salvati come JSON {chiave: numero}. */
-@Entity(tableName = "workouts", indices = [Index("sport"), Index("date")])
+@Entity(tableName = "workouts", indices = [Index("sport"), Index("date"), Index(value = ["externalId"], unique = true)])
 data class Workout(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val date: String,
@@ -122,4 +122,8 @@ data class Workout(
     val label: String? = null,
     val note: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /** ID del record in Health Connect (null se inserito a mano): evita doppie importazioni. */
+    val externalId: String? = null,
+    /** Nome dell'app di origine (es. "Strava") per i dati importati. */
+    val source: String? = null,
 )

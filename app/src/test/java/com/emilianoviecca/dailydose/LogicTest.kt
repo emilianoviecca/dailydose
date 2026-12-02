@@ -13,6 +13,8 @@ import com.emilianoviecca.dailydose.data.WeightEntry
 import com.emilianoviecca.dailydose.data.Workout
 import com.emilianoviecca.dailydose.data.Xlsx
 import com.emilianoviecca.dailydose.update.Updater
+import com.emilianoviecca.dailydose.health.HealthSync
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import com.emilianoviecca.dailydose.ui.screens.partKey
 import com.emilianoviecca.dailydose.ui.screens.readDuration
 import com.emilianoviecca.dailydose.ui.screens.splitDuration
@@ -145,6 +147,8 @@ class LogicTest {
             workouts = listOf(
                 Workout(id = 5, date = "2026-12-01", sport = "CORSA", valuesJson = Sports.toJson(mapOf("distance_m" to 10000.0, "time_s" to 3000.0, "pace_km" to 300.0)), note = "Lungo, \"facile\""),
                 Workout(id = 6, date = "2026-12-02", sport = "PALESTRA", valuesJson = Sports.toJson(mapOf("weight_kg" to 80.5, "reps" to 8.0, "sets" to 3.0)), label = "Panca piana"),
+                Workout(id = 7, date = "2026-12-02", sport = "CICLISMO", valuesJson = Sports.toJson(mapOf("distance_km" to 42.3, "time_s" to 5400.0, "kcal" to 950.0, "hr_avg" to 141.0)),
+                    externalId = "hc-abc-123", source = "Strava"),
             ),
         )
         val out = ByteArrayOutputStream()
@@ -165,7 +169,11 @@ class LogicTest {
         assertEquals(snap.plans.sortedBy { it.id }.map { it.copy(createdAt = 0) }, back.plans.sortedBy { it.id }.map { it.copy(createdAt = 0) })
         assertEquals(snap.medicines.sortedBy { it.id }, back.medicines.sortedBy { it.id })
         assertEquals(snap.logs.map { it.copy(id = 0) }.toSet(), back.logs.map { it.copy(id = 0) }.toSet())
-        assertEquals(2, back.workouts.size)
+        assertEquals(3, back.workouts.size)
+        val ride = back.workouts.first { it.sport == "CICLISMO" }
+        assertEquals("hc-abc-123", ride.externalId)
+        assertEquals("Strava", ride.source)
+        assertEquals(950.0, Sports.fromJson(ride.valuesJson).getValue("kcal"), 0.001)
         val run = back.workouts.first { it.sport == "CORSA" }
         assertEquals(300.0, Sports.fromJson(run.valuesJson).getValue("pace_km"), 0.0001)
         assertEquals("Lungo, \"facile\"", run.note)
@@ -218,5 +226,45 @@ class LogicTest {
         assertEquals(listOf("m" to "5", "s" to "30,5"), splitDuration(pace, 330.5))
         // una corsa di oltre un'ora resta valida anche come minuti sul ritmo (es. 65:00 /km camminata lenta)
         assertEquals(3900.0, readDuration(pace, f("65", "0"))!!, 0.001)
+    }
+
+    // ---------------------------------------------------------------- Health Connect
+
+    @Test fun health_connect_sport_mapping() {
+        assertEquals("CORSA", HealthSync.sportFor(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING))
+        assertEquals("CORSA", HealthSync.sportFor(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL))
+        assertEquals("CICLISMO", HealthSync.sportFor(ExerciseSessionRecord.EXERCISE_TYPE_BIKING))
+        assertEquals("NUOTO", HealthSync.sportFor(ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL))
+        assertEquals("PALESTRA", HealthSync.sportFor(ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING))
+        assertEquals("TENNIS", HealthSync.sportFor(ExerciseSessionRecord.EXERCISE_TYPE_BADMINTON))
+        assertEquals("ALTRO", HealthSync.sportFor(ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL))
+    }
+
+    @Test fun health_connect_values_running() {
+        val v = HealthSync.buildValues("CORSA", durationSec = 3000.0, distanceM = 10012.4, kcal = 712.6, hrAvg = 152.0, elevationM = 48.7, steps = 8800.0)
+        assertEquals(3000.0, v.getValue("time_s"), 0.001)
+        assertEquals(10012.0, v.getValue("distance_m"), 0.001)
+        assertEquals(713.0, v.getValue("kcal"), 0.001)
+        assertEquals(152.0, v.getValue("hr_avg"), 0.001)
+        assertEquals(49.0, v.getValue("elevation_m"), 0.001)
+        assertTrue("steps" !in v)                                   // la corsa non ha il campo passi
+        assertEquals(3000.0 / 10.012, v.getValue("pace_km"), 0.01)  // passo calcolato
+    }
+
+    @Test fun health_connect_values_minutes_and_km() {
+        val yoga = HealthSync.buildValues("YOGA", durationSec = 3540.0, distanceM = null, kcal = 180.0, hrAvg = null, elevationM = null, steps = null)
+        assertEquals(59.0, yoga.getValue("duration_min"), 0.001)
+        assertEquals(180.0, yoga.getValue("kcal"), 0.001)
+        val ride = HealthSync.buildValues("CICLISMO", durationSec = 7200.0, distanceM = 60123.0, kcal = null, hrAvg = null, elevationM = null, steps = null)
+        assertEquals(60.12, ride.getValue("distance_km"), 0.001)
+        assertEquals(30.06, ride.getValue("speed_kmh"), 0.01)
+    }
+
+    @Test fun every_imported_sport_accepts_calories_and_duration() {
+        Sports.all.forEach { s ->
+            val keys = s.metrics.map { it.key }
+            assertTrue("${s.key} senza calorie", "kcal" in keys)
+            assertTrue("${s.key} senza durata", "time_s" in keys || "duration_min" in keys)
+        }
     }
 }

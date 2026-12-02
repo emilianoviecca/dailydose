@@ -259,12 +259,15 @@ fun ProfileScreen() {
             }
         }
 
+        item { SectionTitle("Google Health Connect") }
+        item { HealthConnectSection() }
+
         item { SectionTitle("I tuoi dati") }
         item {
             GlassCard(Modifier.fillMaxWidth()) {
                 Text("I dati sono salvati solo su questo telefono. Per passarli a un nuovo cellulare esporta il file Excel e importalo sul nuovo dispositivo. La foto profilo va reimpostata.", style = DD.caption)
                 Spacer(Modifier.height(8.dp))
-                SettingRow(Icons.Filled.FileDownload, "Esporta in Excel (.xlsx)", "Piani, medicinali, assunzioni, peso e allenamenti") {
+                SettingRow(Icons.Filled.FileDownload, "Esporta in Excel (.xlsx)", "Piani, medicinali, assunzioni, peso e allenamenti (anche quelli importati)") {
                     exportLauncher.launch(Backup.defaultFileName())
                 }
                 SettingRow(Icons.Filled.FileUpload, "Importa da Excel", "Sostituisce i dati attuali con quelli del file") {

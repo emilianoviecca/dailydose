@@ -38,6 +38,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.emilianoviecca.dailydose.alarm.Alarms
+import com.emilianoviecca.dailydose.health.HealthSync
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.emilianoviecca.dailydose.ui.screens.FitnessScreen
 import com.emilianoviecca.dailydose.ui.screens.HomeScreen
 import com.emilianoviecca.dailydose.ui.screens.PlanEditScreen
@@ -77,6 +80,7 @@ class MainActivity : ComponentActivity() {
         )
         Alarms.ensureChannel(this)
         Alarms.rescheduleAsync(this)
+        HealthSync.init(this)
 
         setContent {
             DailyDoseTheme {
@@ -125,6 +129,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Modalità "automatico": scarica i nuovi dati da Health Connect a ogni apertura (max ogni 15 minuti)
+        val app = applicationContext
+        lifecycleScope.launch { runCatching { HealthSync.autoSyncIfDue(app) } }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

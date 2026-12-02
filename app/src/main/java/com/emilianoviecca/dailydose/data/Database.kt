@@ -11,7 +11,18 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+
+/** v2: allenamenti importati da Health Connect (ID esterno e app di origine). */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE workouts ADD COLUMN externalId TEXT")
+        db.execSQL("ALTER TABLE workouts ADD COLUMN source TEXT")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_workouts_externalId ON workouts (externalId)")
+    }
+}
 
 @Dao
 interface PlanDao {
@@ -93,6 +104,9 @@ interface ProfileDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putWeight(w: WeightEntry)
 
+    @Query("SELECT date FROM weights")
+    suspend fun weightDates(): List<String>
+
     @Delete
     suspend fun deleteWeight(w: WeightEntry)
 }
@@ -113,6 +127,12 @@ interface WorkoutDao {
 
     @Query("DELETE FROM workouts WHERE id = :id")
     suspend fun delete(id: Long)
+
+    @Query("SELECT externalId FROM workouts WHERE externalId IS NOT NULL")
+    suspend fun externalIds(): List<String>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(w: Workout): Long
 }
 
 @Dao
@@ -148,7 +168,7 @@ abstract class MaintenanceDao {
 
 @Database(
     entities = [TherapyPlan::class, Medicine::class, DoseLog::class, Profile::class, WeightEntry::class, Workout::class],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -162,6 +182,7 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile private var instance: AppDatabase? = null
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "dailydose.db")
+                .addMigrations(MIGRATION_1_2)
                 .build().also { instance = it }
         }
     }

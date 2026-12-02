@@ -16,6 +16,8 @@ object Backup {
     private const val S_MEDS = "Medicinali"
     private const val S_LOGS = "Assunzioni"
     private const val S_WORKOUTS = "Allenamenti"
+    private const val H_SOURCE = "Origine"
+    private const val H_EXTERNAL = "ID Health Connect"
 
     private val itDate = DateTimeFormatter.ofPattern("dd/MM/yyyy")
     private val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
@@ -84,14 +86,14 @@ object Backup {
         // Allenamenti: una colonna per ogni metrica di ogni sport ("Etichetta (unità) [chiave]")
         val metricKeys = LinkedHashMap<String, MetricDef>()
         Sports.all.forEach { s -> s.metrics.forEach { m -> metricKeys.putIfAbsent(m.key, m) } }
-        val header = mutableListOf<Any?>("ID", "Data", "Sport", "Sport (descrizione)", "Esercizio / dettaglio", "Note")
+        val header = mutableListOf<Any?>("ID", "Data", "Sport", "Sport (descrizione)", "Esercizio / dettaglio", "Note", H_SOURCE, H_EXTERNAL)
         metricKeys.values.forEach { m ->
             val unit = when (m.kind) { MetricKind.DURATION -> "secondi"; MetricKind.PACE -> "secondi${m.unit}"; else -> m.unit }
             header += if (unit.isNotEmpty()) "${m.label} ($unit) [${m.key}]" else "${m.label} [${m.key}]"
         }
         sheets += Sheet(S_WORKOUTS, listOf(header) + workouts.map { w ->
             val v = Sports.fromJson(w.valuesJson)
-            listOf<Any?>(w.id, w.date, w.sport, Sports.get(w.sport).label, w.label ?: "", w.note ?: "") +
+            listOf<Any?>(w.id, w.date, w.sport, Sports.get(w.sport).label, w.label ?: "", w.note ?: "", w.source ?: "", w.externalId ?: "") +
                 metricKeys.keys.map { k -> v[k] }
         })
 
@@ -166,6 +168,9 @@ object Backup {
         val keyCols = wsRows.firstOrNull()?.mapIndexedNotNull { i, h ->
             Regex("\\[([a-z0-9_]+)]").find(h)?.groupValues?.get(1)?.let { it to i }
         } ?: emptyList()
+        val wsHeader = wsRows.firstOrNull() ?: emptyList()
+        val srcCol = wsHeader.indexOf(H_SOURCE)
+        val extCol = wsHeader.indexOf(H_EXTERNAL)
         val workouts = rows(S_WORKOUTS).mapNotNull { r ->
             val values = keyCols.mapNotNull { (k, i) -> r.d(i)?.let { k to it } }.toMap()
             Workout(
@@ -173,11 +178,15 @@ object Backup {
                 sport = r.s(2).ifBlank { return@mapNotNull null },
                 valuesJson = Sports.toJson(values),
                 label = r.s(4).ifBlank { null }, note = r.s(5).ifBlank { null },
+                source = if (srcCol >= 0) r.s(srcCol).ifBlank { null } else null,
+                externalId = if (extCol >= 0) r.s(extCol).ifBlank { null } else null,
             )
         }.let { list ->
             // Evita ID duplicati o mancanti
             val seen = mutableSetOf<Long>()
+            val seenExt = mutableSetOf<String>()
             list.map { w -> if (w.id == 0L || !seen.add(w.id)) w.copy(id = 0) else w }
+                .map { w -> if (w.externalId != null && !seenExt.add(w.externalId)) w.copy(externalId = null) else w }
         }
 
         return Snapshot(profile, weights, plans, meds, logs, workouts)

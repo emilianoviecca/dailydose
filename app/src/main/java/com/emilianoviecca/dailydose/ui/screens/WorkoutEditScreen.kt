@@ -85,6 +85,8 @@ fun WorkoutEditScreen(workoutId: Long?, onBack: () -> Unit) {
     var label by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var createdAt by remember { mutableStateOf(System.currentTimeMillis()) }
+    var externalId by remember { mutableStateOf<String?>(null) }
+    var source by remember { mutableStateOf<String?>(null) }
     val inputs = remember { mutableStateMapOf<String, String>() }
     var showErrors by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -93,6 +95,7 @@ fun WorkoutEditScreen(workoutId: Long?, onBack: () -> Unit) {
         if (workoutId != null) {
             repo.db.workouts().workout(workoutId)?.let { w ->
                 sportKey = w.sport; date = LocalDate.parse(w.date); label = w.label ?: ""; note = w.note ?: ""; createdAt = w.createdAt
+                externalId = w.externalId; source = w.source
                 val sport = Sports.get(w.sport)
                 Sports.fromJson(w.valuesJson).forEach { (k, v) ->
                     sport.metric(k)?.let { m ->
@@ -132,6 +135,7 @@ fun WorkoutEditScreen(workoutId: Long?, onBack: () -> Unit) {
                     id = workoutId ?: 0, date = date.toString(), sport = s!!.key,
                     valuesJson = Sports.toJson(completed),
                     label = label.trim().ifBlank { null }, note = note.trim().ifBlank { null }, createdAt = createdAt,
+                    externalId = externalId, source = source,
                 )
             )
             onBack()
@@ -180,6 +184,9 @@ fun WorkoutEditScreen(workoutId: Long?, onBack: () -> Unit) {
                         }
                     }
                 }
+            }
+            if (source != null || externalId != null) item {
+                Text("Importato da Health Connect" + (source?.let { " · $it" } ?: "") + ". Puoi correggere o completare i valori: le modifiche non verranno sovrascritte.", style = DD.caption)
             }
             item { DateField("Data *", date, { date = it }, isError = showErrors && date == null) }
 
@@ -241,7 +248,11 @@ fun WorkoutEditScreen(workoutId: Long?, onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    scope.launch { workoutId?.let { repo.db.workouts().delete(it) }; onBack() }
+                    scope.launch {
+                        externalId?.let { com.emilianoviecca.dailydose.health.HealthSync.ignore(context, it) }
+                        workoutId?.let { repo.db.workouts().delete(it) }
+                        onBack()
+                    }
                 }) { Text("Elimina", color = CoralPulse) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Annulla", color = CoolMist) } },
