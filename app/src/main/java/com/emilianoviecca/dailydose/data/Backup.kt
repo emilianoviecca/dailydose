@@ -18,6 +18,12 @@ object Backup {
     private const val S_WORKOUTS = "Allenamenti"
 
     private val itDate = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    private val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+
+    private fun parseStamp(s: String): Long? {
+        runCatching { return java.time.LocalDateTime.parse(s.trim(), stamp).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
+        return s.trim().toDoubleOrNull()?.toLong()?.takeIf { it > 1_000_000_000_000 }
+    }
     private const val DAYS = "LMMGVSD"
 
     fun defaultFileName(): String = "DailyDose_backup_${LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)}.xlsx"
@@ -71,7 +77,8 @@ object Backup {
         sheets += Sheet(S_LOGS, listOf(listOf("Data", "ID medicinale", "Medicinale", "Momento", "Esito", "Registrato il")) +
             logs.map {
                 listOf(it.date, it.medicineId, medNames[it.medicineId] ?: "", it.moment,
-                    if (it.status == DoseStatus.TAKEN.name) "Presa" else "Non presa", it.timestamp)
+                    if (it.status == DoseStatus.TAKEN.name) "Presa" else "Non presa",
+                    java.time.Instant.ofEpochMilli(it.timestamp).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().format(stamp))
             })
 
         // Allenamenti: una colonna per ogni metrica di ogni sport ("Etichetta (unità) [chiave]")
@@ -152,7 +159,7 @@ object Backup {
                 medicineId = medId, date = normDate(r.s(0)) ?: return@mapNotNull null,
                 moment = r.s(3).takeIf { m -> Moment.entries.any { it.name == m } } ?: return@mapNotNull null,
                 status = if (r.s(4).equals("Presa", true)) DoseStatus.TAKEN.name else DoseStatus.SKIPPED.name,
-                timestamp = r.l(5) ?: System.currentTimeMillis(),
+                timestamp = parseStamp(r.s(5)) ?: System.currentTimeMillis(),
             )
         }
         val wsRows = book[S_WORKOUTS] ?: emptyList()

@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             DailyDoseTheme {
                 val nav = rememberNavController()
+                val start = androidx.compose.runtime.remember { if (splashShown) "home" else "splash" }
                 val entry by nav.currentBackStackEntryAsState()
                 val route = entry?.destination?.route
                 val showBar = TABS.any { it.route == route }
@@ -89,7 +90,7 @@ class MainActivity : ComponentActivity() {
                     bottomBar = { if (showBar) BottomBar(nav, route) },
                 ) { padding ->
                     Box(Modifier.fillMaxSize().background(MidnightAbyss).padding(bottom = padding.calculateBottomPadding())) {
-                        NavHost(nav, startDestination = if (splashShown) "home" else "splash") {
+                        NavHost(nav, startDestination = start) {
                             composable("splash") {
                                 SplashScreen(onDone = {
                                     splashShown = true

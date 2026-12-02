@@ -89,8 +89,10 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 
+private val uidCounter = java.util.concurrent.atomic.AtomicLong(1)
+
 private data class MedForm(
-    val uid: Long = System.nanoTime(),
+    val uid: Long = uidCounter.getAndIncrement(),
     val id: Long = 0,
     val name: String = "",
     val dosage: String = "",

@@ -170,4 +170,24 @@ class LogicTest {
         assertEquals("Panca piana", gym.label)
         assertEquals(80.5, Sports.fromJson(gym.valuesJson).getValue("weight_kg"), 0.0001)
     }
+
+    /** Backup aperto e risalvato con un programma di fogli di calcolo (stringhe condivise, stili propri). */
+    @Test fun import_file_resaved_by_spreadsheet_app() {
+        val stream = javaClass.classLoader!!.getResourceAsStream("resaved_by_calc.xlsx")
+        val back = Backup.parseBook(Xlsx.read(stream), null)
+        assertEquals("Alex & Co. <test>", back.profile?.name)
+        assertEquals(2, back.plans.size)
+        assertEquals(2, back.medicines.size)
+        val magnesio = back.medicines.first { it.id == 10L }
+        assertEquals(0b0011111, magnesio.daysMask)
+        assertEquals("21:00", magnesio.eveningTime)
+        assertTrue(magnesio.morning && magnesio.evening && !magnesio.afternoon)
+        val creatina = back.medicines.first { it.id == 11L }
+        assertEquals(false, creatina.fullStomach)
+        assertFalse(creatina.alarmEnabled)
+        assertEquals(2, back.logs.size)
+        assertEquals(1764565200000, back.logs.first { it.medicineId == 10L }.timestamp)
+        assertEquals(2, back.workouts.size)
+        assertEquals(10000.0, Sports.fromJson(back.workouts.first { it.sport == "CORSA" }.valuesJson).getValue("distance_m"), 0.001)
+    }
 }

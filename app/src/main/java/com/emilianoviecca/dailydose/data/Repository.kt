@@ -35,9 +35,10 @@ class Repository private constructor(context: Context) {
     fun adherenceFlow(days: Int): Flow<List<DayAdherence>> =
         combine(db.plans().plansFlow(), db.plans().medicinesFlow(), db.doses().logsFlow()) { plans, meds, logs ->
             val today = LocalDate.now()
+            val byDate = logs.groupBy { it.date }
             (days - 1 downTo 0).map { back ->
                 val d = today.minusDays(back.toLong())
-                val s = buildSlots(d, plans, meds, logs)
+                val s = buildSlots(d, plans, meds, byDate[d.toString()] ?: emptyList())
                 DayAdherence(d, s.size, s.count { it.status == DoseStatus.TAKEN }, s.count { it.status == DoseStatus.SKIPPED })
             }
         }
@@ -47,12 +48,13 @@ class Repository private constructor(context: Context) {
         combine(db.plans().plansFlow(), db.plans().medicinesFlow(), db.doses().logsFlow()) { plans, meds, logs ->
             var streak = 0
             val today = LocalDate.now()
+            val byDate = logs.groupBy { it.date }
             // Oggi conta solo se già completato; altrimenti non interrompe la serie
-            val todaySlots = buildSlots(today, plans, meds, logs)
+            val todaySlots = buildSlots(today, plans, meds, byDate[today.toString()] ?: emptyList())
             if (todaySlots.isNotEmpty() && todaySlots.all { it.status == DoseStatus.TAKEN }) streak++
             var d = today.minusDays(1)
             repeat(366) {
-                val s = buildSlots(d, plans, meds, logs)
+                val s = buildSlots(d, plans, meds, byDate[d.toString()] ?: emptyList())
                 if (s.isNotEmpty()) {
                     if (s.all { it.status == DoseStatus.TAKEN }) streak++ else return@combine streak
                 }
