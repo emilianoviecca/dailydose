@@ -11,7 +11,7 @@ val appVersionCode = appVersionName.split(".").let { (a, b, c) -> a.toInt() * 10
 
 android {
     namespace = "com.emilianoviecca.dailydose"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.emilianoviecca.dailydose"
