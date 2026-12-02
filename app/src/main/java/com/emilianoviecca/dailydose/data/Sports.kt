@@ -44,8 +44,8 @@ data class SportDef(
 object Sports {
     private val distanceM = MetricDef("distance_m", "Distanza", "m", MetricKind.NUMBER, decimals = 0, hint = "metri")
     private val distanceKm = MetricDef("distance_km", "Distanza", "km", MetricKind.NUMBER, decimals = 2)
-    private val time = MetricDef("time_s", "Tempo impiegato", "", MetricKind.DURATION, lowerIsBetter = true, hint = "hh:mm:ss o mm:ss")
-    private val paceKm = MetricDef("pace_km", "Tempo sul km", "/km", MetricKind.PACE, lowerIsBetter = true, derived = true, hint = "m:ss")
+    private val time = MetricDef("time_s", "Tempo impiegato", "", MetricKind.DURATION, lowerIsBetter = true)
+    private val paceKm = MetricDef("pace_km", "Tempo sul km", "/km", MetricKind.PACE, lowerIsBetter = true, derived = true)
     private val durationMin = MetricDef("duration_min", "Durata", "min", MetricKind.INTEGER, decimals = 0)
     private val kcal = MetricDef("kcal", "Calorie", "kcal", MetricKind.INTEGER, decimals = 0)
     private val elevation = MetricDef("elevation_m", "Dislivello +", "m", MetricKind.INTEGER, decimals = 0)
@@ -77,7 +77,7 @@ object Sports {
             "NUOTO", "Nuoto",
             listOf(
                 distanceM, time,
-                MetricDef("pace_100m", "Passo sui 100 m", "/100 m", MetricKind.PACE, lowerIsBetter = true, derived = true, hint = "m:ss"),
+                MetricDef("pace_100m", "Passo sui 100 m", "/100 m", MetricKind.PACE, lowerIsBetter = true, derived = true),
                 MetricDef("laps", "Vasche", "", MetricKind.INTEGER, decimals = 0),
             ),
             triad = Triad.Pace("distance_m", "time_s", "pace_100m", distanceToMeters = 1.0, perMeters = 100.0)
@@ -86,7 +86,7 @@ object Sports {
             "VOGATORE", "Vogatore / Canottaggio",
             listOf(
                 distanceM, time,
-                MetricDef("pace_500m", "Passo sui 500 m", "/500 m", MetricKind.PACE, lowerIsBetter = true, derived = true, hint = "m:ss"),
+                MetricDef("pace_500m", "Passo sui 500 m", "/500 m", MetricKind.PACE, lowerIsBetter = true, derived = true),
                 MetricDef("spm", "Colpi al minuto", "spm", MetricKind.INTEGER, decimals = 0),
             ),
             triad = Triad.Pace("distance_m", "time_s", "pace_500m", distanceToMeters = 1.0, perMeters = 500.0)
@@ -108,7 +108,7 @@ object Sports {
             listOf(
                 MetricDef("max_reps", "Ripetizioni massime", "", MetricKind.INTEGER, decimals = 0),
                 MetricDef("sets", "Serie", "", MetricKind.INTEGER, decimals = 0),
-                MetricDef("hold_s", "Tenuta isometrica", "", MetricKind.DURATION, hint = "mm:ss"),
+                MetricDef("hold_s", "Tenuta isometrica", "", MetricKind.DURATION),
             ),
             labelField = "Esercizio",
             labelSuggestions = listOf("Piegamenti", "Trazioni", "Dip", "Plank", "Squat a corpo libero", "L-sit", "Muscle-up"),

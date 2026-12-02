@@ -13,6 +13,9 @@ import com.emilianoviecca.dailydose.data.WeightEntry
 import com.emilianoviecca.dailydose.data.Workout
 import com.emilianoviecca.dailydose.data.Xlsx
 import com.emilianoviecca.dailydose.update.Updater
+import com.emilianoviecca.dailydose.ui.screens.partKey
+import com.emilianoviecca.dailydose.ui.screens.readDuration
+import com.emilianoviecca.dailydose.ui.screens.splitDuration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -189,5 +192,31 @@ class LogicTest {
         assertEquals(1764565200000, back.logs.first { it.medicineId == 10L }.timestamp)
         assertEquals(2, back.workouts.size)
         assertEquals(10000.0, Sports.fromJson(back.workouts.first { it.sport == "CORSA" }.valuesJson).getValue("distance_m"), 0.001)
+    }
+
+    // ---------------------------------------------------------------- campi Ore / Minuti / Secondi
+
+    @Test fun duration_fields_hms() {
+        val time = Sports.get("CORSA").metric("time_s")!!
+        fun f(h: String, m: String, s: String) = mapOf(partKey("time_s", "h") to h, partKey("time_s", "m") to m, partKey("time_s", "s") to s)
+        assertEquals(3930.0, readDuration(time, f("1", "5", "30"))!!, 0.001)
+        assertEquals(1510.0, readDuration(time, f("", "25", "10"))!!, 0.001)   // ore vuote = 0
+        assertEquals(1500.0, readDuration(time, f("", "25", ""))!!, 0.001)     // secondi vuoti = 0
+        assertNull(readDuration(time, f("", "", "")))                          // tutto vuoto
+        assertTrue(readDuration(time, f("0", "61", "0"))!!.isNaN())            // minuti >= 60
+        assertTrue(readDuration(time, f("0", "10", "75"))!!.isNaN())           // secondi >= 60
+        assertTrue(readDuration(time, f("0", "0", "0"))!!.isNaN())             // zero
+        assertEquals(listOf("h" to "1", "m" to "5", "s" to "30"), splitDuration(time, 3930.0))
+    }
+
+    @Test fun pace_fields_minutes_seconds() {
+        val pace = Sports.get("CORSA").metric("pace_km")!!
+        fun f(m: String, s: String) = mapOf(partKey("pace_km", "m") to m, partKey("pace_km", "s") to s)
+        assertEquals(312.0, readDuration(pace, f("5", "12"))!!, 0.001)
+        assertEquals(75.0, readDuration(pace, f("1", "15"))!!, 0.001)
+        assertEquals(330.5, readDuration(Sports.get("CORSA").metric("pace_km")!!, f("5", "30,5"))!!, 0.001)
+        assertEquals(listOf("m" to "5", "s" to "30,5"), splitDuration(pace, 330.5))
+        // una corsa di oltre un'ora resta valida anche come minuti sul ritmo (es. 65:00 /km camminata lenta)
+        assertEquals(3900.0, readDuration(pace, f("65", "0"))!!, 0.001)
     }
 }

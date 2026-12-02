@@ -6,7 +6,7 @@ plugins {
 }
 
 // Versione dell'app: aggiornare qui ad ogni rilascio (il workflow crea la release vX.Y.Z)
-val appVersionName = "1.0.0"
+val appVersionName = "1.0.1"
 val appVersionCode = appVersionName.split(".").let { (a, b, c) -> a.toInt() * 10000 + b.toInt() * 100 + c.toInt() }
 
 android {

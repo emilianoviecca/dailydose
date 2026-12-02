@@ -47,7 +47,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import com.emilianoviecca.dailydose.data.MetricDef
 import com.emilianoviecca.dailydose.data.MetricKind
@@ -91,7 +94,12 @@ fun WorkoutEditScreen(workoutId: Long?, onBack: () -> Unit) {
             repo.db.workouts().workout(workoutId)?.let { w ->
                 sportKey = w.sport; date = LocalDate.parse(w.date); label = w.label ?: ""; note = w.note ?: ""; createdAt = w.createdAt
                 val sport = Sports.get(w.sport)
-                Sports.fromJson(w.valuesJson).forEach { (k, v) -> sport.metric(k)?.let { inputs[k] = Sports.toInput(it, v) } }
+                Sports.fromJson(w.valuesJson).forEach { (k, v) ->
+                    sport.metric(k)?.let { m ->
+                        if (m.isTime()) splitDuration(m, v).forEach { (part, text) -> inputs[partKey(k, part)] = text }
+                        else inputs[k] = Sports.toInput(m, v)
+                    }
+                }
             }
             loaded = true
         } else {
@@ -101,8 +109,12 @@ fun WorkoutEditScreen(workoutId: Long?, onBack: () -> Unit) {
     }
 
     val sport = sportKey?.let { Sports.get(it) }
-    val parsed: Map<String, Double?> = sport?.metrics?.associate { m -> m.key to inputs[m.key]?.let { Sports.parse(m, it) } } ?: emptyMap()
-    val invalid = sport?.metrics?.filter { m -> !inputs[m.key].isNullOrBlank() && parsed[m.key] == null }?.map { it.key }?.toSet() ?: emptySet()
+    val parsed: Map<String, Double?> = sport?.metrics?.associate { m ->
+        m.key to if (m.isTime()) readDuration(m, inputs)?.takeIf { !it.isNaN() } else inputs[m.key]?.let { Sports.parse(m, it) }
+    } ?: emptyMap()
+    val invalid = sport?.metrics?.filter { m ->
+        if (m.isTime()) readDuration(m, inputs)?.isNaN() == true else !inputs[m.key].isNullOrBlank() && parsed[m.key] == null
+    }?.map { it.key }?.toSet() ?: emptySet()
     val completed = sport?.let { Sports.complete(it, parsed.filterValues { v -> v != null }.mapValues { e -> e.value!! }) } ?: emptyMap()
 
     fun save() {
@@ -198,11 +210,13 @@ fun WorkoutEditScreen(workoutId: Long?, onBack: () -> Unit) {
                     }
                 }
                 items(sport.metrics, key = { it.key }) { m ->
-                    MetricField(
-                        m, inputs[m.key] ?: "", { inputs[m.key] = it },
-                        isError = m.key in invalid,
-                        computed = if (inputs[m.key].isNullOrBlank()) completed[m.key] else null,
-                    )
+                    val empty = if (m.isTime()) timeParts(m).all { (p, _) -> inputs[partKey(m.key, p)].isNullOrBlank() } else inputs[m.key].isNullOrBlank()
+                    val computed = if (empty) completed[m.key] else null
+                    if (m.isTime()) {
+                        DurationField(m, inputs, isError = m.key in invalid, computed = computed)
+                    } else {
+                        MetricField(m, inputs[m.key] ?: "", { inputs[m.key] = it }, isError = m.key in invalid, computed = computed)
+                    }
                 }
                 item {
                     DDTextField(note, { note = it }, "Note (opzionale)", singleLine = false,
@@ -263,4 +277,87 @@ private fun MetricField(m: MetricDef, value: String, onChange: (String) -> Unit,
         keyboardOptions = KeyboardOptions(keyboardType = keyboard),
         trailing = if (computed != null) ({ Icon(Icons.Filled.Calculate, contentDescription = "Valore calcolato", tint = ElectricCyan, modifier = Modifier.size(20.dp)) }) else null,
     )
+}
+
+// ------------------------------------------------------------------ campi tempo: Ore / Minuti / Secondi
+
+internal fun MetricDef.isTime() = kind == MetricKind.DURATION || kind == MetricKind.PACE
+
+internal fun partKey(key: String, part: String) = "$key#$part"
+
+/** Le durate hanno ore, minuti e secondi; i ritmi (es. tempo sul km) solo minuti e secondi. */
+internal fun timeParts(m: MetricDef): List<Pair<String, String>> =
+    if (m.kind == MetricKind.PACE) listOf("m" to "Minuti", "s" to "Secondi")
+    else listOf("h" to "Ore", "m" to "Minuti", "s" to "Secondi")
+
+/** Secondi totali; null se tutti i campi sono vuoti, NaN se i valori non sono validi. */
+internal fun readDuration(m: MetricDef, inputs: Map<String, String>): Double? {
+    val parts = timeParts(m)
+    val raw = parts.map { (p, _) -> inputs[partKey(m.key, p)]?.trim().orEmpty() }
+    if (raw.all { it.isEmpty() }) return null
+    val nums = raw.map { t -> if (t.isEmpty()) 0.0 else t.replace(',', '.').toDoubleOrNull() ?: return Double.NaN }
+    if (nums.any { it < 0 }) return Double.NaN
+    val values = parts.map { it.first }.zip(nums).toMap()
+    val h = values["h"] ?: 0.0
+    val min = values.getValue("m")
+    val sec = values.getValue("s")
+    if (h % 1.0 != 0.0 || min % 1.0 != 0.0 || sec >= 60) return Double.NaN
+    if ("h" in values && min >= 60) return Double.NaN
+    val total = h * 3600 + min * 60 + sec
+    return if (total > 0) total else Double.NaN
+}
+
+/** Scompone i secondi nei testi dei campi (i secondi possono avere decimali, es. nuoto). */
+internal fun splitDuration(m: MetricDef, seconds: Double): List<Pair<String, String>> {
+    val tenths = kotlin.math.round(seconds * 10).toLong()
+    val wholeSec = tenths / 10
+    val dec = (tenths % 10).toInt()
+    val secText = (wholeSec % 60).toString() + if (dec != 0) ",$dec" else ""
+    return if (m.kind == MetricKind.PACE) {
+        listOf("m" to (wholeSec / 60).toString(), "s" to secText)
+    } else {
+        listOf("h" to (wholeSec / 3600).toString(), "m" to ((wholeSec % 3600) / 60).toString(), "s" to secText)
+    }
+}
+
+@Composable
+private fun DurationField(
+    m: MetricDef, inputs: MutableMap<String, String>, isError: Boolean, computed: Double?,
+) {
+    val parts = timeParts(m)
+    val placeholders = computed?.let { splitDuration(m, it).toMap() }
+    Column {
+        Text(
+            m.label + if (m.kind == MetricKind.PACE && m.unit.isNotEmpty()) " (${m.unit})" else "",
+            style = DD.body.copy(fontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp)),
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            parts.forEachIndexed { i, (p, label) ->
+                val key = partKey(m.key, p)
+                DDTextField(
+                    value = inputs[key] ?: "",
+                    onValueChange = { v -> inputs[key] = v.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(if (p == "s") 4 else 3) },
+                    label = label,
+                    modifier = Modifier.weight(1f).semantics { contentDescription = "${m.label}, ${label.lowercase()}" },
+                    isError = isError,
+                    placeholder = placeholders?.get(p),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (p == "s") KeyboardType.Decimal else KeyboardType.Number,
+                        imeAction = if (i < parts.lastIndex) ImeAction.Next else ImeAction.Done,
+                    ),
+                )
+            }
+        }
+        val msg = when {
+            isError -> if (m.kind == MetricKind.PACE) "Valori non validi: i secondi devono essere meno di 60"
+                       else "Valori non validi: minuti e secondi devono essere meno di 60"
+            computed != null -> "Calcolato: ${Sports.format(m, computed)}"
+            else -> null
+        }
+        msg?.let {
+            Spacer(Modifier.height(4.dp))
+            Text(it, style = DD.caption.copy(color = if (isError) CoralPulse else ElectricCyan), modifier = Modifier.padding(start = 4.dp))
+        }
+    }
 }
